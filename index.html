@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>대광초등학교 · AI, 이렇게 사용할래요!</title>
+    <meta
+      name="description"
+      content="대광초등학교 AI·에듀테크 활용 약속 — 5대 핵심 가치(주도성, 합목적성, 포용성, 안전성, 투명성) 미니 앨범 공방"
+    />
+    <meta property="og:title" content="대광초등학교 · AI, 이렇게 사용할래요!" />
+    <meta
+      property="og:description"
+      content="대광초등학교 학생들의 5대 핵심 가치 약속과 LP 배지, 다짐서 만들기 웹앱"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Jua&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="viewport" aria-label="AI·에듀테크 활용 약속 앱">
+      <canvas id="pool-bg-canvas" class="pool-bg-canvas" aria-hidden="true"></canvas>
+      <div class="stage">
+        <div class="global-top-bar">
+          <button
+            type="button"
+            id="sound-toggle-btn"
+            class="global-sound-btn"
+            aria-pressed="true"
+            aria-label="소리 켜짐 (누르면 끄기)"
+          >
+            <svg class="sound-icon-on" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M15.5 8.5a5 5 0 0 1 0 7M18.6 5.4a9.2 9.2 0 0 1 0 13.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+            <svg class="sound-icon-off" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+            <span id="sound-toggle-label">소리 켜짐</span>
+          </button>
+        </div>
+        <div class="app-shell" id="app" data-view="home"></div>
+      </div>
+    </main>
+    <div id="print-sheet-root" class="print-sheet-root" aria-hidden="true"></div>
+    <script src="pool-bg.js"></script>
+    <script src="data.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
