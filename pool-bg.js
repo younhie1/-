@@ -29,7 +29,7 @@
     otter: { d: 0.3, r: 0.15, drift: 0.05 },
     bear: { h: 0.27, r: 0.166 },
     frog: { w: 0.12, r: 0.078 },
-    penguin: { len: 0.19, r: 0.14, lane: 0.15, corner: 0.2, speed: 0.36, strokeHz: 1.15 },
+    penguin: { len: 0.125, r: 0.09, lane: 0.04, corner: 0.075, speed: 0.34, strokeHz: 1.15 },
     gap: 0.02
   };
 
@@ -38,7 +38,7 @@
   }
 
   function poolLayout(W, H) {
-    var inset = Math.round(Math.max(16, Math.min(W, H) * 0.075));
+    var inset = Math.round(Math.max(12, Math.min(W, H) * 0.04));
     var fw = Math.max(W - 2 * inset, 1);
     var fh = Math.max(H - 2 * inset, 1);
     var land = fw >= fh;
@@ -50,12 +50,16 @@
 
   function lapPoint(L, dist) {
     var P = CAST.penguin;
-    var m = P.lane * L.u;
-    var x0 = m;
-    var y0 = m;
-    var x1 = L.A - m;
-    var y1 = L.B - m;
-    var rc = Math.min(P.corner * L.u, (x1 - x0) / 2, (y1 - y0) / 2);
+    // 화면 맨 바깥 테두리를 따라 돌도록 여백을 최소화해 글 상자 안으로 들어오지 않게 합니다.
+    var edgeX = Math.max(14, Math.min(L.W, L.H) * 0.022);
+    var edgeY = Math.max(14, Math.min(L.W, L.H) * 0.022);
+    var padX = L.land ? edgeX : edgeY;
+    var padY = L.land ? edgeY : edgeX;
+    var x0 = padX - L.fx;
+    var y0 = padY - L.fy;
+    var x1 = (L.land ? L.W : L.H) - padX - L.fx;
+    var y1 = (L.land ? L.H : L.W) - padY - L.fy;
+    var rc = Math.min(Math.max(24, Math.min(L.W, L.H) * 0.055), (x1 - x0) / 2, (y1 - y0) / 2);
     var sx = x1 - x0 - 2 * rc;
     var sy = y1 - y0 - 2 * rc;
     var arc = (Math.PI / 2) * rc;
@@ -129,115 +133,9 @@
     ];
   }
 
-  function castPoses(t, L) {
-    var A = L.A;
-    var B = L.B;
-    var u = L.u;
-    var O = CAST.otter;
-    var Bc = CAST.bear;
-    var F = CAST.frog;
-    var P = CAST.penguin;
-    var g = CAST.gap * u;
-    var out = [];
-
-    // Otter
-    (function () {
-      var X = A / 2 + O.drift * u * (0.7 * Math.sin(t * 0.083 * TAU) + 0.3 * Math.sin(t * 0.031 * TAU + 1.3));
-      var Y = B / 2 + 0.03 * u * Math.sin(t * 0.061 * TAU + 0.6);
-      var pt = toScreen(L, X, Y);
-      out.push({
-        id: "otter",
-        x: pt[0],
-        y: pt[1],
-        rot: -0.25 + 0.2 * Math.sin(t * 0.045 * TAU),
-        r: O.r * u,
-        sub: 0,
-        s: 1 + 0.018 * Math.sin(t * 0.21 * TAU)
-      });
-    })();
-
-    // Bear
-    (function () {
-      var xa = (P.lane + P.r + Bc.r) * u + g;
-      var xb = A / 2 - (O.r + O.drift + Bc.r) * u - g;
-      var X = (xa + xb) / 2 + 0.015 * u * Math.sin(t * 0.05 * TAU);
-      var Y = B / 2 + 0.015 * u * Math.cos(t * 0.04 * TAU);
-      var pt = toScreen(L, X, Y);
-      out.push({
-        id: "bear",
-        x: pt[0],
-        y: pt[1],
-        rot: 0.6 + t * 0.16,
-        r: Bc.r * u,
-        sub: 0,
-        s: 1 + 0.012 * Math.sin(t * 0.17 * TAU + 2)
-      });
-    })();
-
-    // Frog
-    (function () {
-      var spots = frogSpots(L);
-      var k = Math.floor(t / FROG_PERIOD);
-      var tau = t - k * FROG_PERIOD;
-      var a = spots[((k % spots.length) + spots.length) % spots.length];
-      var b = spots[(((k + 1) % spots.length) + spots.length) % spots.length];
-      var X = a[0];
-      var Y = a[1];
-      var sub = 0;
-      var s = 1;
-      var rot = 0.15 * Math.sin(tau * 2.3);
-      if (tau < 4.4) {
-        s = 1 + 0.035 * Math.sin(tau * 5.5);
-      } else if (tau < 4.9) {
-        sub = ease((tau - 4.4) / 0.5);
-        s = 1 - 0.08 * sub;
-      } else if (tau < 6.9) {
-        var q = ease((tau - 4.9) / 2);
-        X = a[0] + (b[0] - a[0]) * q;
-        Y = a[1] + (b[1] - a[1]) * q;
-        sub = 1;
-        s = 0.92;
-        rot = Math.atan2(b[1] - a[1], b[0] - a[0]) * 0.25;
-      } else {
-        X = b[0];
-        Y = b[1];
-        var q2 = (tau - 6.9) / 0.6;
-        sub = 1 - ease(q2 / 0.6);
-        s = 0.92 + 0.08 * ease(q2 / 0.6) + 0.12 * Math.sin(Math.PI * Math.min(q2, 1)) * (1 - q2);
-        rot = 0.15 * Math.sin(tau * 2.3);
-      }
-      var pt = toScreen(L, X, Y);
-      out.push({ id: "frog", x: pt[0], y: pt[1], rot: rot, r: F.r * u, sub: sub, s: s });
-    })();
-
-    // Penguin
-    (function () {
-      var res = lapPoint(L, t * P.speed * u);
-      var p = res.p;
-      var pt = toScreen(L, p[0], p[1]);
-      var hv = dirToScreen(L, p[2], p[3]);
-      var ph = t * P.strokeHz;
-      var l = stroke(ph);
-      var r = stroke(ph + 0.5);
-      var roll = 0.07 * Math.sin(ph * TAU);
-      out.push({
-        id: "penguin",
-        x: pt[0],
-        y: pt[1],
-        rot: Math.atan2(hv[1], hv[0]) + Math.PI / 2 + roll,
-        r: P.r * u,
-        sub: 0,
-        s: 1,
-        armL: -l.a,
-        armR: r.a,
-        underL: l.under,
-        underR: r.under,
-        hx: hv[0],
-        hy: hv[1]
-      });
-    })();
-
-    return out;
+  function castPoses() {
+    // 어지럽지 않도록 수영장 안의 동물은 모두 표시하지 않습니다.
+    return [];
   }
 
   function brushStrength(distance) {
@@ -673,24 +571,6 @@
 
     var atlas = gl.createTexture();
     var atlasReady = false;
-    var img = new Image();
-    img.decoding = "async";
-    img.onload = function () {
-      if (disposed) return;
-      gl.bindTexture(gl.TEXTURE_2D, atlas);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      atlasReady = true;
-      if (!raf) paint();
-    };
-    img.onerror = function () {};
-    img.src = ART;
 
     var cssW = 1;
     var cssH = 1;
@@ -811,97 +691,16 @@
 
     function stirCast(step) {
       var L = layout;
-      var u = L.u;
-      poses = castPoses(simT, L);
-      var pg = null;
-      var otter = null;
-      var bear = null;
-      var frog = null;
-      for (var i = 0; i < poses.length; i++) {
-        if (poses[i].id === "penguin") pg = poses[i];
-        else if (poses[i].id === "otter") otter = poses[i];
-        else if (poses[i].id === "bear") bear = poses[i];
-        else if (poses[i].id === "frog") frog = poses[i];
-      }
-
-      if (pg && pg.hx !== undefined && pg.hy !== undefined) {
-        var hx = pg.hx;
-        var hy = pg.hy;
-        var len = CAST.penguin.len * u;
-        var kx = pg.x - hx * len * 0.55 + (Math.random() - 0.5) * len * 0.25;
-        var ky = pg.y - hy * len * 0.55 + (Math.random() - 0.5) * len * 0.25;
-        drop(kx, ky, 0.012 + 0.01 * Math.random(), len * 0.12);
-        foam(kx, ky, 0.07, len * 0.16);
-        drop(pg.x + hx * len * 0.42, pg.y + hy * len * 0.42, 0.006, len * 0.14);
-        foam(pg.x - hx * len * 0.1, pg.y - hy * len * 0.1, 0.02, len * 0.32);
-        var ph = (simT * CAST.penguin.strokeHz) % 0.5;
-        if (prevPh >= 0 && ph < prevPh) {
-          var left = Math.floor(simT * CAST.penguin.strokeHz * 2) % 2 === 0;
-          var side = left ? -1 : 1;
-          var px = -hy;
-          var py = hx;
-          var sx = pg.x + px * side * len * 0.36 + hx * len * 0.55;
-          var sy = pg.y + py * side * len * 0.36 + hy * len * 0.55;
-          drop(sx, sy, 0.07, len * 0.13);
-          foam(sx, sy, 0.55, len * 0.17);
-        }
-        prevPh = ph;
-      }
-
-      if (otter) {
-        nextOtter -= step;
-        if (nextOtter <= 0) {
-          nextOtter = 1.5 + Math.random() * 0.6;
-          var Ro = CAST.otter.r * u * 0.95;
-          for (var oi = 0; oi < 3; oi++) {
-            var oa = Math.random() * TAU;
-            drop(otter.x + Math.cos(oa) * Ro, otter.y + Math.sin(oa) * Ro, 0.012, Ro * 0.22);
-          }
-        }
-      }
-
-      if (bear) {
-        nextBear -= step;
-        if (nextBear <= 0) {
-          nextBear = 2.2 + Math.random();
-          var Rb = CAST.bear.r * u * 0.85;
-          var ba = bear.rot + Math.PI / 2;
-          drop(bear.x + Math.cos(ba) * Rb, bear.y + Math.sin(ba) * Rb, 0.012, Rb * 0.2);
-        }
-      }
-
-      if (frog) {
-        var tau = simT % FROG_PERIOD;
-        var Rf = CAST.frog.r * u;
-        if (prevFrogTau >= 0) {
-          if (prevFrogTau < 4.45 && tau >= 4.45) {
-            drop(frog.x, frog.y, -0.05, Rf * 0.7);
-            foam(frog.x, frog.y, 0.3, Rf * 0.7);
-          }
-          if (prevFrogTau < 7.0 && tau >= 7.0) {
-            drop(frog.x, frog.y, 0.09, Rf * 0.75);
-            foam(frog.x, frog.y, 0.75, Rf * 0.9);
-          }
-        }
-        prevFrogTau = tau;
-        if (frog.sub === 0) {
-          nextFrog -= step;
-          if (nextFrog <= 0) {
-            nextFrog = 0.7;
-            drop(frog.x, frog.y, 0.008, Rf * 0.5);
-          }
-        }
-      }
-
+      poses = [];
       nextRain -= step;
       if (nextRain <= 0) {
-        nextRain = 0.35 + Math.random() * 0.5;
-        drop(L.fx + Math.random() * L.fw, L.fy + Math.random() * L.fh, 0.02 + Math.random() * 0.015, 0.012 * cssH);
+        nextRain = 1.2 + Math.random() * 1.1;
+        drop(L.fx + Math.random() * L.fw, L.fy + Math.random() * L.fh, 0.012 + Math.random() * 0.008, 0.014 * cssH);
       }
     }
 
     function stepOnce(step, withCast) {
-      if (withCast && atlasReady) stirCast(step);
+      if (withCast) stirCast(step);
       simT += step;
       var n = Math.min(drops.length, MAX_DROPS);
       for (var i = 0; i < n; i++) dropData.set(drops[i], i * 4);

@@ -80,7 +80,22 @@
             }
           ]
         },
-        mission: null,
+        mission: {
+          mode: "order",
+          title: "할 일 순서 맞히기",
+          screenLabel: "AI 학습 활동 계획 보드",
+          situation: "과학 시간, 태블릿과 AI로 '계절별 별자리'를 조사하려고 해요.",
+          instruction: "바른 배움 순서가 되도록 카드를 1번부터 5번까지 차례로 눌러요.",
+          hint: "도구를 켜기 전에 먼저 생각하고, 찾은 뒤에는 꼭 확인했는지 살펴봐요.",
+          takeaway: "도구를 쓰기 전에 스스로 먼저 생각하고, 찾은 정보를 책이나 선생님께 확인한 뒤 학습 기록으로 내 성장을 돌아볼 수 있어요.",
+          items: [
+            { id: "o3", order: 3, emoji: "📚", text: "찾은 내용이 맞는지 교과서나 선생님께 확인해요." },
+            { id: "o1", order: 1, emoji: "✏️", text: "궁금한 점을 공책에 먼저 떠올려 적어요." },
+            { id: "o5", order: 5, emoji: "📈", text: "학습 기록을 보며 내가 자란 점을 살펴봐요." },
+            { id: "o2", order: 2, emoji: "📱", text: "태블릿·AI로 필요한 내용을 찾아봐요." },
+            { id: "o4", order: 4, emoji: "📝", text: "내 말로 정리해 발표 공책에 옮겨 적어요." }
+          ]
+        },
         definition: "도구에 맡기지 않고 스스로 생각하며 판단하는 힘입니다.",
         definitionCite: "15쪽",
         stages: [

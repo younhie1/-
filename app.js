@@ -27,8 +27,42 @@
     feedback: { text: "", isOk: false },
     missingName: false,
     missingSig: false,
-    soundOn: true
+    soundOn: true,
+    mission: {} // { [trackId]: { ... } } 메모리 내 임시 유지
   };
+
+  function createEmptyMissionState(track) {
+    const m = track && track.mission;
+    if (!m) return null;
+    if (m.mode === "order") {
+      return { picks: [], solved: false, feedback: "", isOk: false };
+    }
+    if (m.mode === "dismiss") {
+      return { closed: {}, wrongId: "", solved: false, feedback: "", isOk: false };
+    }
+    if (m.mode === "toggle") {
+      const vals = {};
+      m.items.forEach(function (it) {
+        vals[it.id] = false;
+      });
+      return { vals: vals, wrongIds: {}, solved: false, feedback: "", isOk: false };
+    }
+    if (m.mode === "redact") {
+      return { hidden: {}, wrongId: "", solved: false, feedback: "", isOk: false };
+    }
+    if (m.mode === "match") {
+      return { placed: {}, selectedItem: "", wrongId: "", solved: false, feedback: "", isOk: false };
+    }
+    return { solved: false, feedback: "", isOk: false };
+  }
+
+  function getMissionState(track) {
+    if (!track || !track.mission) return null;
+    if (!state.mission[track.id]) {
+      state.mission[track.id] = createEmptyMissionState(track);
+    }
+    return state.mission[track.id];
+  }
 
   TRACKS.forEach(function (track) {
     state.checked[track.id] = {};
@@ -36,6 +70,7 @@
       state.checked[track.id][p.id] = false;
     });
     state.badges[track.id] = false;
+    state.mission[track.id] = createEmptyMissionState(track);
   });
 
   const appEl = document.getElementById("app");
@@ -146,6 +181,12 @@
     return Boolean(track && track.mission);
   }
 
+  function isMissionSolved(track) {
+    if (!hasMission(track)) return true;
+    const ms = getMissionState(track);
+    return Boolean(ms && ms.solved);
+  }
+
   function getEntryStep(track) {
     return hasComic(track) ? "comic" : "explain";
   }
@@ -241,14 +282,19 @@
     });
     const currentStepIdx = stepOrder.indexOf(state.view);
     const comicLocked = state.view === "comic" && hasComic(track);
+    const missionLocked = !isMissionSolved(track);
 
     const stepsHtml = STEP_LABELS.map(function (s, idx) {
       let cls = "mini-step-item";
       if (idx === currentStepIdx) cls += " is-active";
       else if (idx < currentStepIdx) cls += " is-done";
-      if (comicLocked && s.key !== "comic") cls += " is-locked";
+      const isStepLocked =
+        (comicLocked && s.key !== "comic") ||
+        (missionLocked && (s.key === "promise" || s.key === "badge")) ||
+        (s.key === "badge" && !state.badges[track.id]);
+      if (isStepLocked) cls += " is-locked";
       const sep = idx < STEP_LABELS.length - 1 ? '<span class="mini-step-sep" aria-hidden="true">·</span>' : "";
-      if (comicLocked || (s.key === "badge" && !state.badges[track.id])) {
+      if (isStepLocked) {
         return '<span class="' + cls + '">' + s.label + "</span>" + sep;
       }
       return (
@@ -876,67 +922,415 @@
       "</div>";
   }
 
+  function buildSafetySceneSvg() {
+    return (
+      '<svg class="m-photo-svg" viewBox="0 0 640 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      '<rect width="640" height="320" fill="#DDF3FF"/>' +
+      '<rect y="190" width="640" height="130" fill="#BEE6A8"/>' +
+      '<circle cx="565" cy="54" r="28" fill="#FFE27A"/>' +
+      // 배경 현수막 (아파트 동·호수 축하 문구)
+      '<line x1="125" y1="22" x2="125" y2="95" stroke="#8C6A50" stroke-width="4"/>' +
+      '<line x1="355" y1="22" x2="355" y2="95" stroke="#8C6A50" stroke-width="4"/>' +
+      '<rect x="132" y="34" width="216" height="58" rx="10" fill="#FFF7DF" stroke="#E0B15D" stroke-width="3"/>' +
+      '<text x="240" y="57" text-anchor="middle" font-size="14" font-weight="800" fill="#6E4B17">하늘아파트 103동 502호</text>' +
+      '<text x="240" y="77" text-anchor="middle" font-size="12" font-weight="700" fill="#8C6A30">생일 축하해요 🎉</text>' +
+      // 공원 나무와 꽃
+      '<rect x="525" y="128" width="22" height="72" rx="6" fill="#9A6C49"/>' +
+      '<circle cx="536" cy="112" r="46" fill="#63BE7A"/>' +
+      '<circle cx="505" cy="126" r="28" fill="#77CC8B"/>' +
+      '<circle cx="566" cy="126" r="26" fill="#77CC8B"/>' +
+      '<circle cx="482" cy="196" r="8" fill="#FF92A5"/>' +
+      '<circle cx="502" cy="202" r="7" fill="#FFD166"/>' +
+      '<circle cx="592" cy="198" r="8" fill="#FF92A5"/>' +
+      // 학생 캐릭터 (명찰 착용)
+      '<rect x="92" y="160" width="126" height="128" rx="34" fill="#9CCCF4" stroke="#5A8EBA" stroke-width="3"/>' +
+      '<circle cx="155" cy="126" r="44" fill="#FFE0C2" stroke="#D1A682" stroke-width="2.5"/>' +
+      '<path d="M111 124 C112 86 198 86 199 124 C186 106 124 106 111 124 Z" fill="#4A3832"/>' +
+      '<circle cx="141" cy="128" r="4.5" fill="#2F2625"/>' +
+      '<circle cx="169" cy="128" r="4.5" fill="#2F2625"/>' +
+      '<path d="M146 142 Q155 151 164 142" stroke="#2F2625" stroke-width="3" stroke-linecap="round" fill="none"/>' +
+      // 가방 (전화번호 이름표)
+      '<rect x="308" y="176" width="102" height="106" rx="22" fill="#F29F7E" stroke="#C56D4C" stroke-width="3"/>' +
+      '<rect x="328" y="196" width="62" height="44" rx="10" fill="#FFE8DC" stroke="#C56D4C" stroke-width="2"/>' +
+      '<path d="M336 176 C336 154 382 154 382 176" stroke="#C56D4C" stroke-width="6" fill="none"/>' +
+      // 돗자리 & 도시락 통
+      '<polygon points="432,265 592,265 612,308 412,308" fill="#FFF0C9" stroke="#E0B663" stroke-width="3"/>' +
+      '<rect x="462" y="218" width="96" height="58" rx="12" fill="#FFD166" stroke="#C48F1A" stroke-width="3"/>' +
+      '<rect x="462" y="236" width="96" height="8" fill="#FFE599"/>' +
+      '</svg>'
+    );
+  }
+
+  function renderMissionBody(track, m, ms) {
+    if (m.mode === "order") {
+      const done = Boolean(ms.solved);
+      const hasError = Boolean(ms.feedback && !done);
+      // 다 맞히면 카드가 1→5 바른 순서로 가지런히 정리되어 성취감을 줍니다.
+      const displayItems = done
+        ? m.items.slice().sort(function (a, b) { return a.order - b.order; })
+        : m.items;
+
+      const cardsHtml = displayItems
+        .map(function (it) {
+          const idx = ms.picks.indexOf(it.id);
+          const picked = idx !== -1;
+          const assignedNum = idx + 1;
+          const isWrongCard = hasError && picked && it.order !== assignedNum;
+          return (
+            '<button type="button" class="m-order-card' +
+            (picked ? " is-picked" : "") +
+            (done ? " is-correct" : "") +
+            (isWrongCard ? " is-wrong" : "") +
+            '" data-m-order="' +
+            it.id +
+            '"' +
+            (done ? " disabled" : "") +
+            ' aria-pressed="' +
+            (picked ? "true" : "false") +
+            '">' +
+            '<span class="m-order-badge">' +
+            (done ? assignedNum + "✓" : picked ? assignedNum : "") +
+            "</span>" +
+            '<span class="m-emoji-bubble" aria-hidden="true">' +
+            escapeHtml(it.emoji) +
+            "</span>" +
+            '<span class="m-card-text">' +
+            escapeHtml(it.text) +
+            "</span>" +
+            (picked && !done
+              ? '<span class="m-undo-hint" aria-hidden="true">눌러서 취소</span>'
+              : !picked && !done
+              ? '<span class="m-pick-hint" aria-hidden="true">' + (ms.picks.length + 1) + "번?</span>"
+              : "") +
+            "</button>"
+          );
+        })
+        .join("");
+
+      return '<div class="m-order-pool" aria-label="할 일 카드">' + cardsHtml + "</div>";
+    }
+
+    if (m.mode === "dismiss") {
+      const rowsHtml = m.items
+        .map(function (it) {
+          const isClosed = Boolean(ms.closed[it.id]);
+          const isWrong = ms.wrongId === it.id;
+          return (
+            '<div class="m-toast' +
+            (isClosed ? " is-closed" : "") +
+            (isWrong ? " is-shake" : "") +
+            '">' +
+            '<span class="m-toast-emoji">' +
+            escapeHtml(it.emoji) +
+            "</span>" +
+            '<span class="m-toast-text">' +
+            escapeHtml(it.text) +
+            "</span>" +
+            (isClosed
+              ? '<span class="m-toast-done">닫았어요 ✓</span>'
+              : '<button type="button" class="m-toast-close" data-m-dismiss="' +
+                it.id +
+                '" aria-label="알림 닫기">✕</button>') +
+            "</div>"
+          );
+        })
+        .join("");
+
+      return '<div class="m-toast-list">' + rowsHtml + "</div>";
+    }
+
+    if (m.mode === "toggle") {
+      const rowsHtml = m.items
+        .map(function (it) {
+          const isOn = Boolean(ms.vals[it.id]);
+          const isWrong = Boolean(ms.wrongIds[it.id]);
+          return (
+            '<button type="button" class="m-toggle-row' +
+            (isOn ? " is-on" : "") +
+            (isWrong ? " is-wrong" : "") +
+            '" data-m-toggle="' +
+            it.id +
+            '" aria-pressed="' +
+            (isOn ? "true" : "false") +
+            '">' +
+            '<span class="m-toggle-emoji">' +
+            escapeHtml(it.emoji) +
+            "</span>" +
+            '<span class="m-toggle-text">' +
+            escapeHtml(it.text) +
+            "</span>" +
+            '<span class="m-switch" aria-hidden="true"><span class="m-switch-knob"></span></span>' +
+            "</button>"
+          );
+        })
+        .join("");
+
+      return (
+        '<div class="m-toggle-wrap">' +
+        '<div class="m-toggle-list">' +
+        rowsHtml +
+        "</div>" +
+        '<div class="m-action-row">' +
+        '<button type="button" class="btn btn-track m-check-btn" data-m-action="check-toggle">설정 확인하기</button>' +
+        "</div>" +
+        "</div>"
+      );
+    }
+
+    if (m.mode === "redact") {
+      const hotspotsHtml = m.items
+        .map(function (it) {
+          const isHidden = Boolean(ms.hidden[it.id]);
+          const isWrong = ms.wrongId === it.id;
+          return (
+            '<button type="button" class="m-hotspot' +
+            (isHidden ? " is-hidden" : "") +
+            (isWrong ? " is-shake" : "") +
+            '" style="left:' +
+            it.x +
+            "%;top:" +
+            it.y +
+            '%;" data-m-redact="' +
+            it.id +
+            '">' +
+            (isHidden
+              ? '<span class="m-mosaic">🔒 가림</span>'
+              : '<span class="m-hotspot-emoji">' +
+                escapeHtml(it.emoji) +
+                "</span>" +
+                '<span class="m-hotspot-label">' +
+                escapeHtml(it.label) +
+                "</span>" +
+                '<span class="m-hotspot-sub">' +
+                escapeHtml(it.detail) +
+                "</span>") +
+            "</button>"
+          );
+        })
+        .join("");
+
+      return (
+        '<div class="m-photo-frame">' +
+        buildSafetySceneSvg() +
+        hotspotsHtml +
+        "</div>"
+      );
+    }
+
+    if (m.mode === "match") {
+      const slotsHtml = m.slots
+        .map(function (sl) {
+          const placedId = ms.placed[sl.id];
+          const placedItem = placedId
+            ? m.items.find(function (it) { return it.id === placedId; })
+            : null;
+          return (
+            '<div class="m-slide-card' +
+            (placedItem ? " is-matched" : "") +
+            '" data-m-slot="' +
+            sl.id +
+            '">' +
+            '<div class="m-slide-art">' +
+            '<span class="m-slide-emoji">' +
+            escapeHtml(sl.emoji) +
+            "</span>" +
+            '<div class="m-slide-label">' +
+            escapeHtml(sl.label) +
+            "</div>" +
+            '<div class="m-slide-note">' +
+            escapeHtml(sl.note) +
+            "</div>" +
+            "</div>" +
+            '<button type="button" class="m-drop-zone' +
+            (ms.selectedItem && !placedItem ? " is-ready" : "") +
+            '" data-m-place-slot="' +
+            sl.id +
+            '">' +
+            (placedItem
+              ? escapeHtml(placedItem.emoji + " " + placedItem.text)
+              : "여기에 출처 놓기") +
+            "</button>" +
+            "</div>"
+          );
+        })
+        .join("");
+
+      const chipsHtml = m.items
+        .map(function (it) {
+          const used = Object.keys(ms.placed).some(function (k) {
+            return ms.placed[k] === it.id;
+          });
+          const isSelected = ms.selectedItem === it.id;
+          const isWrong = ms.wrongId === it.id;
+          return (
+            '<button type="button" draggable="' +
+            (used ? "false" : "true") +
+            '" class="m-source-chip' +
+            (used ? " is-used" : "") +
+            (isSelected ? " is-selected" : "") +
+            (isWrong ? " is-shake" : "") +
+            '" data-m-chip="' +
+            it.id +
+            '"' +
+            (used ? " disabled" : "") +
+            ">" +
+            '<span class="m-card-emoji">' +
+            escapeHtml(it.emoji) +
+            "</span>" +
+            '<span class="m-card-text">' +
+            escapeHtml(it.text) +
+            "</span>" +
+            "</button>"
+          );
+        })
+        .join("");
+
+      return (
+        '<div class="m-match-wrap">' +
+        '<div class="m-slide-row">' +
+        slotsHtml +
+        "</div>" +
+        '<div class="m-chip-tray" aria-label="출처 스티커">' +
+        chipsHtml +
+        "</div>" +
+        "</div>"
+      );
+    }
+
+    return "";
+  }
+
   function renderMission(track) {
     setTrackTheme(track);
-    const sideItems = track.promises
-      .map(function (p) {
-        return (
-          "<li>" +
-          escapeHtml(p.short) +
-          (p.cite ? "<small>(" + escapeHtml(p.cite) + ")</small>" : "") +
-          "</li>"
-        );
-      })
-      .join("");
+    const m = track.mission;
+    if (!m) {
+      state.view = "promise";
+      renderPromise(track);
+      return;
+    }
+    const ms = getMissionState(track);
+    const bodyHtml = renderMissionBody(track, m, ms);
+    const isOrderWrong = m.mode === "order" && Boolean(ms.feedback) && !ms.solved;
+    const resultCls = ms.solved
+      ? "mission-result is-ok"
+      : ms.feedback
+      ? "mission-result is-hint is-shake"
+      : "mission-result";
+
+    let resultHtml = "";
+    const nextStepNum = m.mode === "order" ? Math.min(ms.picks.length + 1, m.items.length) : 0;
+    const pickedCount = m.mode === "order" ? ms.picks.length : 0;
+    const totalCount = m.mode === "order" ? m.items.length : 0;
+
+    if (ms.solved) {
+      resultHtml =
+        '<div class="mission-result-copy">' +
+        '<strong class="mission-result-title">🎉 미션 완료!</strong> ' +
+        '<span class="mission-result-text">' +
+        escapeHtml(m.takeaway) +
+        "</span>" +
+        "</div>" +
+        '<button type="button" class="btn btn-track mission-next-btn" data-step="promise">약속 보러 가기 →</button>';
+    } else if (ms.feedback) {
+      resultHtml =
+        '<div class="mission-result-copy">' +
+        '<strong class="mission-result-title">💡 힌트</strong> ' +
+        '<span class="mission-result-text">' +
+        escapeHtml(ms.feedback) +
+        "</span>" +
+        "</div>" +
+        '<button type="button" class="btn btn-soft mission-retry-btn" data-m-action="reset">다시 하기</button>';
+    } else {
+      resultHtml =
+        '<div class="mission-result-copy">' +
+        '<span class="mission-result-text">지금은 <strong>' +
+        nextStepNum +
+        '번</strong>에 들어갈 카드를 눌러 주세요! <span class="mission-count">(' +
+        pickedCount +
+        " / " +
+        totalCount +
+        ")</span></span>" +
+        "</div>" +
+        '<button type="button" class="btn btn-soft mission-retry-btn" data-step="explain">← 설명으로</button>';
+    }
 
     appEl.innerHTML =
       renderMiniBar(track) +
-      '<div class="track-body screen-enter">' +
-      '<div class="track-main">' +
-      '<div class="mission-layout">' +
-      '<section class="mission-stage" aria-label="상황 미션 영역">' +
-      '<svg viewBox="0 0 120 120" fill="none" aria-hidden="true">' +
-      '<rect x="14" y="20" width="92" height="80" rx="16" fill="' +
-      track.color.bgSoft +
-      '" stroke="' +
-      track.color.accent +
-      '" stroke-width="3.5" stroke-dasharray="8 6"/>' +
-      '<circle cx="44" cy="54" r="14" fill="' +
-      track.color.bg +
-      '" stroke="' +
-      track.color.accentDark +
-      '" stroke-width="3"/>' +
-      '<path d="M58 54H86M68 70H86" stroke="' +
-      track.color.accentDark +
-      '" stroke-width="4" stroke-linecap="round"/>' +
-      '<path d="M39 54L43 58L50 49" stroke="' +
-      track.color.accentDark +
-      '" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>' +
-      "</svg>" +
-      '<h1 class="mission-stage-title">' +
-      track.title +
-      " 상황 미션 자리</h1>" +
-      '<p class="mission-stage-desc">친구들과 함께 생각해 볼 상황 문제와 선택지가 나중에 들어올 자리예요.<br/>지금은 바로 다음 단계의 <strong>약속 체크</strong>로 이동할 수 있어요.</p>' +
+      '<div class="track-body mission-screen-body screen-enter">' +
+      // 1~2. '미션' 꼬리표·제목 + 상황·지시 (밝은 카드 위로 올려 pool 배경 위에서도 또렷하게)
+      '<header class="mission-hero-card">' +
+      '<div class="mission-head">' +
+      '<span class="mission-tag">미션</span>' +
+      '<h1 class="mission-title">' +
+      escapeHtml(m.title) +
+      "</h1>" +
+      "</div>" +
+      '<p class="mission-situation">' +
+      escapeHtml(m.situation) +
+      "</p>" +
+      '<p class="mission-instruction">' +
+      escapeHtml(m.instruction) +
+      "</p>" +
+      "</header>" +
+      // 3. 조작 화면: 진짜 디벗 화면처럼 보이는 카드 하나
+      '<section class="mission-dibot-frame' +
+      (isOrderWrong ? " is-shake" : "") +
+      '" aria-label="' +
+      escapeHtml(m.screenLabel) +
+      '">' +
+      '<div class="dibot-camera" aria-hidden="true"></div>' +
+      '<div class="dibot-screen">' +
+      '<div class="dibot-status-bar">' +
+      '<span class="dibot-app-name">' +
+      escapeHtml(m.screenLabel) +
+      "</span>" +
+      '<div class="dibot-status-right">' +
+      (!ms.solved && !ms.feedback && totalCount > 0
+        ? '<span class="dibot-next-pill">다음 번호: ' + nextStepNum + "번</span>"
+        : "") +
+      (!ms.solved
+        ? '<button type="button" class="dibot-reset-btn" data-m-action="reset">처음부터</button>'
+        : '<span class="dibot-done-mark">바른 순서 완성 ✓</span>') +
+      "</div>" +
+      "</div>" +
+      '<div class="dibot-content">' +
+      bodyHtml +
+      "</div>" +
+      "</div>" +
       "</section>" +
-      '<aside class="mission-side">' +
-      "<div>" +
-      '<div class="step-kicker">Track ' +
-      track.num +
-      " · 3단계</div>" +
-      '<h2 class="mission-side-title">이 트랙의 확인 포인트</h2>' +
-      "</div>" +
-      '<ul class="mission-list">' +
-      sideItems +
-      "</ul>" +
-      "</aside>" +
-      "</div>" +
-      "</div>" +
-      '<footer class="track-footer">' +
-      '<button type="button" class="btn btn-soft" data-step="explain">← 설명으로</button>' +
-      '<span class="footer-hint">상황 미션 자리 (추후 삽입)</span>' +
-      '<button type="button" class="btn btn-track" data-step="promise">약속 체크로 →</button>' +
+      // 4. 결과 칸
+      '<footer class="' +
+      resultCls +
+      '" role="status" aria-live="polite">' +
+      resultHtml +
       "</footer>" +
       "</div>";
+  }
+
+  function handleMissionPlaceMatch(track, itemId, slotId) {
+    const m = track.mission;
+    const ms = getMissionState(track);
+    if (!m || m.mode !== "match" || !itemId || !slotId) return;
+    if (ms.placed[slotId]) return;
+    const item = m.items.find(function (it) { return it.id === itemId; });
+    if (!item) return;
+
+    if (item.matchSlot === slotId) {
+      ms.placed[slotId] = item.id;
+      ms.selectedItem = "";
+      ms.wrongId = "";
+      ms.feedback = "";
+      const allDone = m.slots.every(function (sl) { return Boolean(ms.placed[sl.id]); });
+      if (allDone) {
+        ms.solved = true;
+        ms.isOk = true;
+      }
+    } else {
+      ms.wrongId = item.id;
+      ms.feedback = m.hint;
+      ms.isOk = false;
+    }
+    renderMission(track);
   }
 
   function renderPromise(track) {
@@ -1805,6 +2199,7 @@
       t.promises.forEach(function (p) {
         state.checked[t.id][p.id] = false;
       });
+      state.mission[t.id] = createEmptyMissionState(t);
     });
     state.studentName = "";
     state.signatureDataUrl = "";
@@ -2407,7 +2802,14 @@
     }
 
     if (target.hasAttribute("data-step")) {
-      state.view = target.getAttribute("data-step");
+      const nextView = target.getAttribute("data-step");
+      const currentTrack = TRACKS[state.trackIndex];
+      if ((nextView === "promise" || nextView === "badge") && !isMissionSolved(currentTrack)) {
+        state.view = "mission";
+        render();
+        return;
+      }
+      state.view = nextView;
       render();
       return;
     }
@@ -2418,6 +2820,152 @@
       state.checked[track.id][pid] = !state.checked[track.id][pid];
       renderPromise(track);
       return;
+    }
+
+    // 상황 미션 상호작용 처리
+    const trackForMission = TRACKS[state.trackIndex];
+    if (trackForMission && trackForMission.mission) {
+      const m = trackForMission.mission;
+      const ms = getMissionState(trackForMission);
+
+      if (target.getAttribute("data-m-action") === "reset") {
+        state.mission[trackForMission.id] = createEmptyMissionState(trackForMission);
+        renderMission(trackForMission);
+        return;
+      }
+
+      if (target.hasAttribute("data-m-order") && m.mode === "order") {
+        if (ms.solved) return;
+        const oid = target.getAttribute("data-m-order");
+        const existing = ms.picks.indexOf(oid);
+        if (existing !== -1) {
+          ms.picks.splice(existing, 1);
+          ms.feedback = "";
+          ms.isOk = false;
+        } else if (ms.picks.length < m.items.length) {
+          ms.picks.push(oid);
+          if (ms.picks.length === m.items.length) {
+            // 5번째 카드를 누르면 바로 확인해 초등학생이 별도 확인 버튼 없이도 쉽게 끝낼 수 있게 합니다.
+            const ok = ms.picks.every(function (id, idx) {
+              const it = m.items.find(function (x) { return x.id === id; });
+              return it && it.order === idx + 1;
+            });
+            if (ok) {
+              ms.solved = true;
+              ms.isOk = true;
+              ms.feedback = "";
+            } else {
+              ms.solved = false;
+              ms.isOk = false;
+              ms.feedback = m.hint;
+            }
+          } else {
+            ms.feedback = "";
+            ms.isOk = false;
+          }
+        }
+        renderMission(trackForMission);
+        return;
+      }
+
+      if (target.hasAttribute("data-m-dismiss") && m.mode === "dismiss") {
+        const did = target.getAttribute("data-m-dismiss");
+        const dit = m.items.find(function (x) { return x.id === did; });
+        if (dit) {
+          if (dit.shouldClose) {
+            ms.closed[did] = true;
+            ms.wrongId = "";
+            ms.feedback = "";
+            const allClosed = m.items.every(function (x) {
+              return !x.shouldClose || Boolean(ms.closed[x.id]);
+            });
+            if (allClosed) {
+              ms.solved = true;
+              ms.isOk = true;
+            }
+          } else {
+            ms.wrongId = did;
+            ms.feedback = m.hint;
+          }
+          renderMission(trackForMission);
+        }
+        return;
+      }
+
+      if (target.hasAttribute("data-m-toggle") && m.mode === "toggle") {
+        const tid = target.getAttribute("data-m-toggle");
+        ms.vals[tid] = !ms.vals[tid];
+        delete ms.wrongIds[tid];
+        ms.solved = false;
+        ms.feedback = "";
+        renderMission(trackForMission);
+        return;
+      }
+
+      if (target.getAttribute("data-m-action") === "check-toggle" && m.mode === "toggle") {
+        ms.wrongIds = {};
+        let allRight = true;
+        m.items.forEach(function (it) {
+          if (Boolean(ms.vals[it.id]) !== Boolean(it.shouldOn)) {
+            ms.wrongIds[it.id] = true;
+            allRight = false;
+          }
+        });
+        if (allRight) {
+          ms.solved = true;
+          ms.isOk = true;
+          ms.feedback = "";
+        } else {
+          ms.solved = false;
+          ms.isOk = false;
+          ms.feedback = m.hint;
+        }
+        renderMission(trackForMission);
+        return;
+      }
+
+      if (target.hasAttribute("data-m-redact") && m.mode === "redact") {
+        const rid = target.getAttribute("data-m-redact");
+        const rit = m.items.find(function (x) { return x.id === rid; });
+        if (rit) {
+          if (rit.isPrivate) {
+            ms.hidden[rid] = !ms.hidden[rid];
+            ms.wrongId = "";
+            ms.feedback = "";
+            const allHidden = m.items.every(function (x) {
+              return !x.isPrivate || Boolean(ms.hidden[x.id]);
+            });
+            ms.solved = allHidden;
+            ms.isOk = allHidden;
+          } else {
+            ms.wrongId = rid;
+            ms.feedback = m.hint;
+          }
+          renderMission(trackForMission);
+        }
+        return;
+      }
+
+      if (target.hasAttribute("data-m-chip") && m.mode === "match") {
+        const cid = target.getAttribute("data-m-chip");
+        ms.selectedItem = ms.selectedItem === cid ? "" : cid;
+        ms.wrongId = "";
+        ms.feedback = "";
+        renderMission(trackForMission);
+        return;
+      }
+
+      if (target.hasAttribute("data-m-place-slot") && m.mode === "match") {
+        const sid = target.getAttribute("data-m-place-slot");
+        if (ms.selectedItem) {
+          handleMissionPlaceMatch(trackForMission, ms.selectedItem, sid);
+        } else if (ms.placed[sid]) {
+          delete ms.placed[sid];
+          ms.solved = false;
+          renderMission(trackForMission);
+        }
+        return;
+      }
     }
 
     const action = target.getAttribute("data-action");
@@ -2457,6 +3005,47 @@
     } else if (action === "reset") {
       resetAll();
     }
+  });
+
+  // 투명성 미션: 실제 마우스 끌어다 놓기(Drag & Drop) 지원
+  let draggedMissionItem = "";
+  appEl.addEventListener("dragstart", function (ev) {
+    const chip = ev.target.closest("[data-m-chip]");
+    if (!chip) return;
+    draggedMissionItem = chip.getAttribute("data-m-chip") || "";
+    if (ev.dataTransfer) {
+      ev.dataTransfer.setData("text/plain", draggedMissionItem);
+      ev.dataTransfer.effectAllowed = "move";
+    }
+  });
+
+  appEl.addEventListener("dragover", function (ev) {
+    const slot = ev.target.closest("[data-m-slot]");
+    if (!slot || !draggedMissionItem) return;
+    ev.preventDefault();
+    slot.classList.add("is-drag-over");
+  });
+
+  appEl.addEventListener("dragleave", function (ev) {
+    const slot = ev.target.closest("[data-m-slot]");
+    if (slot) slot.classList.remove("is-drag-over");
+  });
+
+  appEl.addEventListener("drop", function (ev) {
+    const slot = ev.target.closest("[data-m-slot]");
+    if (!slot) return;
+    ev.preventDefault();
+    slot.classList.remove("is-drag-over");
+    const track = TRACKS[state.trackIndex];
+    const itemId =
+      draggedMissionItem ||
+      (ev.dataTransfer ? ev.dataTransfer.getData("text/plain") : "");
+    draggedMissionItem = "";
+    handleMissionPlaceMatch(track, itemId, slot.getAttribute("data-m-slot"));
+  });
+
+  appEl.addEventListener("dragend", function () {
+    draggedMissionItem = "";
   });
 
   const soundToggleBtn = document.getElementById("sound-toggle-btn");
